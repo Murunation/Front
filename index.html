@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Lab 06 — User Service</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: sans-serif; background: #f0f2f5; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+    .container { background: white; border-radius: 12px; padding: 32px; width: 420px; box-shadow: 0 4px 24px rgba(0,0,0,0.1); }
+    h2 { text-align: center; margin-bottom: 24px; color: #1a1a2e; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 24px; }
+    .tab { flex: 1; padding: 10px; border: 2px solid #e0e0e0; border-radius: 8px; background: white; cursor: pointer; font-size: 14px; font-weight: 600; color: #666; }
+    .tab.active { border-color: #4f46e5; color: #4f46e5; background: #f0f0ff; }
+    .page { display: none; }
+    .page.active { display: block; }
+    input, textarea { width: 100%; padding: 10px 14px; border: 1.5px solid #e0e0e0; border-radius: 8px; font-size: 14px; margin-bottom: 14px; outline: none; }
+    input:focus, textarea:focus { border-color: #4f46e5; }
+    textarea { resize: vertical; min-height: 70px; }
+    button.btn { width: 100%; padding: 12px; border: none; border-radius: 8px; background: #4f46e5; color: white; font-size: 15px; font-weight: 700; cursor: pointer; }
+    button.btn:hover { background: #3730a3; }
+    button.btn.danger { background: #ef4444; margin-top: 8px; }
+    .alert { padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 14px; display: none; }
+    .alert.show { display: block; }
+    .alert.success { background: #d1fae5; color: #065f46; }
+    .alert.error { background: #fee2e2; color: #991b1b; }
+    label { font-size: 12px; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px; }
+    .profile-header { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+    .avatar { width: 60px; height: 60px; border-radius: 50%; background: #4f46e5; color: white; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .full { grid-column: 1 / -1; }
+    .note { font-size: 11px; color: #999; text-align: center; margin-top: 12px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h2>🔐 User Service — Lab 06</h2>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" onclick="showTab('login')">Нэвтрэх</button>
+    <button class="tab" onclick="showTab('register')">Бүртгүүлэх</button>
+  </div>
+
+  <!-- LOGIN -->
+  <div class="page active" id="page-login">
+    <div class="alert" id="login-alert"></div>
+    <label>Хэрэглэгчийн нэр</label>
+    <input type="text" id="login-user" placeholder="murun"/>
+    <label>Нууц үг</label>
+    <input type="password" id="login-pass" placeholder="123456"/>
+    <button class="btn" onclick="doLogin()">Нэвтрэх</button>
+    <p class="note">SOAP LoginUser → Token → Profile хуудас</p>
+  </div>
+
+  <!-- REGISTER -->
+  <div class="page" id="page-register">
+    <div class="alert" id="reg-alert"></div>
+    <label>Хэрэглэгчийн нэр</label>
+    <input type="text" id="reg-user" placeholder="murun"/>
+    <label>И-мэйл</label>
+    <input type="email" id="reg-email" placeholder="murun@example.com"/>
+    <label>Нууц үг</label>
+    <input type="password" id="reg-pass" placeholder="123456"/>
+    <button class="btn" onclick="doRegister()">Бүртгүүлэх</button>
+    <p class="note">SOAP RegisterUser</p>
+  </div>
+
+  <!-- PROFILE -->
+  <div class="page" id="page-profile">
+    <div class="profile-header">
+      <div class="avatar" id="av">M</div>
+      <div>
+        <strong id="prof-name" style="font-size:18px"></strong><br/>
+        <span id="prof-username" style="color:#666;font-size:13px"></span><br/>
+        <span style="background:#ede9fe;color:#4f46e5;padding:2px 10px;border-radius:100px;font-size:11px;font-weight:700">user</span>
+      </div>
+    </div>
+    <div class="alert" id="prof-alert"></div>
+    <div class="grid">
+      <div>
+        <label>Нэр</label>
+        <input type="text" id="p-name" placeholder="Бүтэн нэр"/>
+      </div>
+      <div>
+        <label>И-мэйл</label>
+        <input type="email" id="p-email"/>
+      </div>
+      <div>
+        <label>Утас</label>
+        <input type="text" id="p-phone" placeholder="+976..."/>
+      </div>
+      <div>
+        <label>Байршил</label>
+        <input type="text" id="p-location" placeholder="Улаанбаатар"/>
+      </div>
+      <div class="full">
+        <label>Тухай</label>
+        <textarea id="p-bio" placeholder="Өөрийгөө танилцуул..."></textarea>
+      </div>
+    </div>
+    <button class="btn" onclick="doSave()">Хадгалах</button>
+    <button class="btn danger" onclick="doLogout()">Гарах</button>
+    <p class="note">JSON Service → SOAP ValidateToken → Profile CRUD</p>
+  </div>
+</div>
+
+<script>
+  const SOAP = 'http://localhost:8080/ws';
+  const JSON_API = 'http://localhost:8081';
+
+  function showTab(t) {
+    document.querySelectorAll('.tab').forEach((b,i) => b.classList.toggle('active', ['login','register'][i]===t));
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-'+t).classList.add('active');
+  }
+
+  function alert_(id, type, msg) {
+    const el = document.getElementById(id);
+    el.className = 'alert ' + type + ' show';
+    el.textContent = msg;
+    if (type === 'success') setTimeout(() => el.classList.remove('show'), 3000);
+  }
+
+  async function soapPost(xml) {
+    const r = await fetch(SOAP, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/xml', 'SOAPAction': '' },
+      body: xml
+    });
+    return r.text();
+  }
+
+  function getTag(xml, tag) {
+    const m = xml.match(new RegExp('<(?:\\w+:)?' + tag + '>([^<]*)<'));
+    return m ? m[1] : null;
+  }
+
+  async function doRegister() {
+    const u = document.getElementById('reg-user').value.trim();
+    const e = document.getElementById('reg-email').value.trim();
+    const p = document.getElementById('reg-pass').value;
+    if (!u || !e || !p) return alert_('reg-alert','error','Бүх талбарыг бөглөнө үү');
+    try {
+      const xml = await soapPost(`<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:auth="http://num.edu.mn/users/auth"><soapenv:Header/><soapenv:Body><auth:RegisterUserRequest><auth:username>${u}</auth:username><auth:password>${p}</auth:password><auth:email>${e}</auth:email></auth:RegisterUserRequest></soapenv:Body></soapenv:Envelope>`);
+      if (getTag(xml,'success') === 'true') {
+        alert_('reg-alert','success','Бүртгэл амжилттай! Нэвтэрнэ үү.');
+        setTimeout(() => showTab('login'), 1500);
+      } else {
+        alert_('reg-alert','error', getTag(xml,'message') || 'Алдаа гарлаа');
+      }
+    } catch(e) { alert_('reg-alert','error','SOAP холбогдохгүй байна'); }
+  }
+
+  async function doLogin() {
+    const u = document.getElementById('login-user').value.trim();
+    const p = document.getElementById('login-pass').value;
+    if (!u || !p) return alert_('login-alert','error','Нэр, нууц үгээ оруулна уу');
+    try {
+      const xml = await soapPost(`<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:auth="http://num.edu.mn/users/auth"><soapenv:Header/><soapenv:Body><auth:LoginUserRequest><auth:username>${u}</auth:username><auth:password>${p}</auth:password></auth:LoginUserRequest></soapenv:Body></soapenv:Envelope>`);
+      const token = getTag(xml,'token');
+      const userId = getTag(xml,'userId');
+      if (getTag(xml,'success') === 'true' && token) {
+        localStorage.setItem('token', token);
+        localStorage.setItem('userId', userId);
+        localStorage.setItem('username', u);
+        showProfile(u, userId, token);
+      } else {
+        alert_('login-alert','error', getTag(xml,'message') || 'Нэвтрэх амжилтгүй');
+      }
+    } catch(e) { alert_('login-alert','error','SOAP холбогдохгүй байна'); }
+  }
+
+  async function showProfile(username, userId, token) {
+    document.getElementById('tabs').style.display = 'none';
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-profile').classList.add('active');
+    document.getElementById('av').textContent = username[0].toUpperCase();
+    document.getElementById('prof-username').textContent = '@' + username;
+    document.getElementById('prof-name').textContent = username;
+    try {
+      const r = await fetch(JSON_API + '/users/' + userId, {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      if (r.ok) {
+        const d = await r.json();
+        document.getElementById('p-name').value     = d.name     || '';
+        document.getElementById('p-email').value    = d.email    || '';
+        document.getElementById('p-phone').value    = d.phone    || '';
+        document.getElementById('p-location').value = d.location || '';
+        document.getElementById('p-bio').value      = d.bio      || '';
+        if (d.name) document.getElementById('prof-name').textContent = d.name;
+      }
+    } catch(e) {}
+  }
+
+  async function doSave() {
+    const token  = localStorage.getItem('token');
+    const userId = localStorage.getItem('userId');
+    const body = {
+      name:     document.getElementById('p-name').value,
+      email:    document.getElementById('p-email').value,
+      phone:    document.getElementById('p-phone').value,
+      location: document.getElementById('p-location').value,
+      bio:      document.getElementById('p-bio').value
+    };
+    try {
+      // Эхлээд POST /users профайл үүсгэх оролдоно
+      let r = await fetch(JSON_API + '/users', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer '+token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      // Хэрэв байвал PUT
+      if (!r.ok) {
+        r = await fetch(JSON_API + '/users/' + userId, {
+          method: 'PUT',
+          headers: { 'Authorization': 'Bearer '+token, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+      }
+      if (r.ok) {
+        alert_('prof-alert','success','✓ Профайл хадгалагдлаа');
+        if (body.name) document.getElementById('prof-name').textContent = body.name;
+      } else {
+        alert_('prof-alert','error','Хадгалах амжилтгүй');
+      }
+    } catch(e) { alert_('prof-alert','error','JSON Service холбогдохгүй байна'); }
+  }
+
+  function doLogout() {
+    localStorage.clear();
+    document.getElementById('tabs').style.display = 'flex';
+    showTab('login');
+  }
+
+  // Session сэргээх
+  window.onload = () => {
+    const token = localStorage.getItem('token');
+    const userId = localStorage.getItem('userId');
+    const username = localStorage.getItem('username');
+    if (token && userId && username) showProfile(username, userId, token);
+  };
+</script>
+</body>
+</html>
